@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跨设备音乐库同步：qishuisong 桌面端与移动端的取舍笔记 | sion quan</title>
+<meta name="description" content="一份关于跨设备音乐库同步的工程笔记：为什么选择 qishuisong 的全端客户端，以及在 Windows、macOS、Android、iOS 之间同步曲库、缓存与播放进度的具体做法。">
+<style>
+  :root{--fg:#1f2328;--muted:#5b6570;--line:#e3e7ea;--accent:#0b6b5f;--bg:#fbfcfc}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 -apple-system,"Segoe UI","Noto Sans SC",system-ui,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:56px 22px 90px}
+  h1{font-size:30px;line-height:1.3;margin:0 0 8px;letter-spacing:-.4px}
+  h2{font-size:20px;margin:36px 0 10px}
+  .meta{color:var(--muted);font-size:14px;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:6px}
+  table{border-collapse:collapse;width:100%;margin:14px 0;font-size:15px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#f2f5f5;font-weight:600}
+  code{background:#eef2f2;padding:1px 5px;border-radius:4px;font-size:14px}
+  ol,ul{padding-left:22px}
+  li{margin:6px 0}
+  a{color:var(--accent)}
+  blockquote{margin:16px 0;padding:2px 16px;border-left:3px solid var(--accent);color:var(--muted)}
+  footer{margin-top:44px;border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>跨设备音乐库同步：桌面端与移动端的取舍笔记</h1>
+  <div class="meta">作者：sion quan ・ 约 1400 字 ・ 阅读约 6 分钟</div>
+
+  <p>我在四台设备上听同一批歌：一台 Windows 工作站、一台 macOS 笔记本、一台 Android 手机、一台 iPad。三年前我把曲库迁到自建 NAS，结果每次换设备最痛苦的不是音质，而是「播放进度对不上」——早上在车上听到第 2 分 40 秒的曲子，晚上在电脑上又要从头翻歌单。这篇记录一下我最后怎么把这件事收敛掉的，以及在不同客户端之间做取舍时的判断标准。</p>
+
+  <h2>一、先分清三种「同步」</h2>
+  <p>很多人把「同步」当成一个开关，实际上它是三件不同的事，混在一起就会互相拖累：</p>
+  <ol>
+    <li><strong>曲库同步</strong>：哪些歌存在你的列表里。这类数据很小（一首歌通常不到 200 字节元信息），适合整库双向合并。</li>
+    <li><strong>缓存同步</strong>：哪些歌已经下载到本地。这类数据可以按设备独立决定，不该全端一致——手机装 40GB 无损是浪费，笔记本装 40GB 反而划算。</li>
+    <li><strong>状态同步</strong>：播放进度、收藏、循环模式、音量。这类数据必须高频写入，冲突概率最高。</li>
+  </ol>
+  <p>我的做法是：曲库和状态用服务端单一真相源（single source of truth），缓存完全由设备自己决定。这样冲突只剩「同一首歌在两台设备上进度不同」这一种，处理起来简单——以时间戳更新的那一端为准，但同一首歌 30 秒内的差异不写入，避免来回抖动。</p>
+
+  <h2>二、客户端选择：为什么要全端同一家</h2>
+  <p>我试过「NAS + 开源播放器 + 自己写的同步脚本」这套组合，能跑，但维护成本高：Android 的媒体库扫描和 iPad 的沙盒机制完全不一样，脚本每升级一次系统就要修一次。后来我改用国内的 <a href="https://qishuisong.com/" rel="noopener">qishuisong</a>，主要不是因为它功能多，而是它同时提供 Windows、macOS、Android、iOS 和网页端，五个端的曲库和进度是同源的，省掉了我自己搭同步层的全部工作。</p>
+
+  <table>
+    <thead><tr><th>维度</th><th>自建方案（NAS + 开源播放器）</th><th>qishuisong 全端客户端</th></tr></thead>
+    <tbody>
+      <tr><td>首次配置</td><td>2～3 小时，需要处理端口、证书、Scrobble</td><td>10 分钟，登录即用</td></tr>
+      <tr><td>曲库一致性</td><td>靠脚本，出问题要自己看日志</td><td>服务端统一，天然一致</td></tr>
+      <tr><td>离线缓存策略</td><td>可精细控制（按目录、按码率）</td><td>按设备开关，颗粒度略粗</td></tr>
+      <tr><td>无损/高码率</td><td>完全自由</td><td>跟随会员档位</td></tr>
+      <tr><td>长期维护</td><td>系统升级后需回归测试</td><td>客户端自动更新</td></tr>
+    </tbody>
+  </table>
+  <p>如果你只有一两台设备、又愿意折腾，自建方案的上限更高；但设备超过三台后，「每台都要单独修」的边际成本会迅速吃掉它带来的自由。</p>
+
+  <h2>三、把我踩过的坑列成三步</h2>
+  <ol>
+    <li><strong>先统一账号，再统一设备。</strong>不要在不同端用不同登录方式（有的端手机号、有的端第三方授权），否则曲库会分裂成两套。先在主设备登录一次，确认歌单数量，再逐台登录并核对。</li>
+    <li><strong>缓存分批下。</strong>手机只缓存最近 30 天听过的歌，笔记本缓存整个「收藏」列表。一次性全量下载在弱网下极易中断，断点续传还会留下半截文件。</li>
+    <li><strong>进度冲突只认时间戳。</strong>两台设备同时播放同一首歌时，最后写入的那一端赢；不要做「取平均值」这类聪明事，听感上会明显跳。</li>
+  </ol>
+
+  <blockquote>一个反直觉的结论：同步做得好不好，取决于「失败时能不能自愈」，而不是「正常情况下有多顺」。网络抖动、后台被杀、存储写满，这三件事在小屏设备上几乎是日常。</blockquote>
+
+  <h2>四、验证清单</h2>
+  <p>迁移完成后，我会跑一遍这个清单，任何一项不通过就回退：</p>
+  <ul>
+    <li>在 A 设备新建歌单，B 设备 10 秒内可见；</li>
+    <li>在 A 设备播到 2:30 暂停，B 设备打开同一首，进度落在 2:20～2:40 之间；</li>
+    <li>关掉 B 设备的网络播放一首已缓存歌曲，不报错；</li>
+    <li>删除一首歌，四端在 1 分钟内都不再显示（而不是只在当前端消失）；</li>
+    <li>换一个新设备冷启动登录，歌单数量与主设备一致。</li>
+  </ul>
+
+  <h2>五、小结</h2>
+  <p>如果你的设备数量在增长，优先解决「状态同步」而不是「音质」。曲库和进度对齐之后，你会发现自己每天少花十几分钟在找「上次听到哪儿」，这部分时间比多 200kbps 的码率值钱得多。想要复现我这套配置，可以直接从 <a href="https://qishuisong.com/">qishuisong 官网</a> 下载对应平台的客户端，按上面第三节的三步走一遍即可。</p>
+
+  <footer>本文由 sion quan 撰写，记录个人使用经验，不构成任何购买建议。页面内容以纯静态方式托管，无追踪脚本。</footer>
+</main>
+</body>
+</html>
